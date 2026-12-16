@@ -1,0 +1,55 @@
+name: Publier la version web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Décompresser le projet
+        run: |
+          mkdir -p app _tmp
+          unzip -q 111.zip -d _tmp
+          cp -r _tmp/holy_bukasa_chat/. app/
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Préparer le projet web
+        working-directory: app
+        run: |
+          flutter create --org com.holybukasa --project-name holy_bukasa_chat --platforms=web .
+          cp -r web_overrides/. web/
+          sed -i 's#<title>.*</title>#<title>Holy Bukasa Chat</title>#' web/index.html
+          sed -i 's#content="holy_bukasa_chat"#content="Holy Bukasa Chat"#' web/index.html
+          flutter pub get
+      - name: Construire
+        working-directory: app
+        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
