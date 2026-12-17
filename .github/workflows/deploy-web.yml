@@ -21,28 +21,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Décompresser le projet
+        run: unzip -q holy_bukasa_chat_phase2.zip -d projet
+      - name: Clé VAPID (fichier vapid.txt)
+        working-directory: projet/holy_bukasa_chat
         run: |
-          mkdir -p app _tmp
-          unzip -q 111.zip -d _tmp
-          cp -r _tmp/holy_bukasa_chat/. app/
+          if [ -f "$GITHUB_WORKSPACE/vapid.txt" ]; then
+            KEY=$(tr -d ' \r\n' < "$GITHUB_WORKSPACE/vapid.txt")
+            sed -i "s#COLLER_ICI_LA_CLE_VAPID#$KEY#" lib/config.dart
+          fi
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Préparer le projet web
-        working-directory: app
+      - name: Créer la base Flutter web
+        working-directory: projet/holy_bukasa_chat
+        run: flutter create --org com.holybukasa --project-name holy_bukasa_chat --platforms=web .
+      - name: Icône HB, nom, manifeste et notifications
+        working-directory: projet/holy_bukasa_chat
         run: |
-          flutter create --org com.holybukasa --project-name holy_bukasa_chat --platforms=web .
           cp -r web_overrides/. web/
           sed -i 's#<title>.*</title>#<title>Holy Bukasa Chat</title>#' web/index.html
           sed -i 's#content="holy_bukasa_chat"#content="Holy Bukasa Chat"#' web/index.html
+          sed -i 's#</head>#<script type="module" src="hb_push.js"></script></head>#' web/index.html
+          grep -q hb_push.js web/index.html
+      - name: Compiler
+        working-directory: projet/holy_bukasa_chat
+        run: |
           flutter pub get
-      - name: Construire
-        working-directory: app
-        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+          flutter build web --release --base-href "/${{ github.event.repository.name }}/"
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: app/build/web
+          path: projet/holy_bukasa_chat/build/web
 
   deploy:
     needs: build
